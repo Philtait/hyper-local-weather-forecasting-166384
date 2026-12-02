@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-forecast.txt
+      # TensorFlow is not installed: the one test that needs it skips itself.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-forecast.txt -r requirements.txt pytest
+      - name: Run pytest
+        run: python -m pytest -q
+
+  node:
+    name: Node tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      # hero_contrast.test.js needs a headless browser and is local only.
+      - name: Run node --test
+        run: |
+          files=$(ls tests/node/*.test.js | grep -v hero_contrast)
+          node --test $files
