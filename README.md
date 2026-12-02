@@ -1,6 +1,8 @@
 # Hyper-Localised Agricultural Weather Forecasting
 **A Case Study of Busia County, Kenya**
 
+[![CI](https://github.com/Philtait/hyper-local-weather-forecasting-166384/actions/workflows/ci.yml/badge.svg)](https://github.com/Philtait/hyper-local-weather-forecasting-166384/actions/workflows/ci.yml)
+
 Imarika is a farm-level weather forecasting system for smallholder farmers in Busia County, Western Kenya. It combines real-time data from 26 IoT weather stations with satellite reanalysis datasets to deliver 7-day forecasts, planting advisories, flood alerts, and SMS notifications.
 
 ---
@@ -17,6 +19,72 @@ Imarika is a farm-level weather forecasting system for smallholder farmers in Bu
 **Data:** Python, MongoDB, PostgreSQL  
 **Models:** SARIMA → LSTM → Microsoft Aurora (QLoRA)  
 **Delivery:** FastAPI, React PWA, Africa's Talking SMS
+
+## Setup
+
+Python 3.12 and Node 24. From the project root (Windows):
+
+```bash
+python -m venv venv
+venv/Scripts/python.exe -m pip install -r requirements-forecast.txt -r requirements.txt
+venv/Scripts/python.exe -m pip install -r requirements-lstm.txt   # only for LSTM training
+```
+
+`requirements-forecast.txt` pins the pipeline (preprocessing, SARIMA),
+`requirements.txt` adds the dashboard and SMS, `requirements-lstm.txt` adds
+TensorFlow. Secrets go in a local `.env` file, which is never committed. Variable names:
+
+| Variable | Used by |
+|---|---|
+| `ANGA_API_KEY` | `extract.py`, `get_device_coords.py`, `explore_api.py` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` (optional) | `scripts/build_crop_guide.py` |
+| `AT_USERNAME` (must be `sandbox`), `AT_API_KEY` | `sms_sender.py`, `web/api/send-sms.js` |
+
+`data/` is git-ignored; the scripts below recreate it.
+
+## Run
+
+Pipeline, in order (outputs in `data/`, `reports/` and `deploy_data/`):
+
+```bash
+venv/Scripts/python.exe extract.py             # Anga stations; --update fetches new pages only
+venv/Scripts/python.exe get_device_coords.py
+venv/Scripts/python.exe fetch_openmeteo.py
+venv/Scripts/python.exe fetch_nasa_power.py
+venv/Scripts/python.exe fetch_chirps.py
+venv/Scripts/python.exe preprocess.py          # iot_clean.csv, unified_dataset.csv
+venv/Scripts/python.exe sarima_model.py        # --stations ID to limit; long run
+venv/Scripts/python.exe scripts/forecast_export.py   # 7-day forecasts to deploy_data/; long run
+```
+
+Website (static files in `web/`):
+
+```bash
+venv/Scripts/python.exe scripts/build_site_data.py --deploy-dir deploy_data --out web/data
+venv/Scripts/python.exe scripts/build_crop_guide.py   # --templates-only needs no API key
+venv/Scripts/python.exe scripts/build_pages.py
+node --env-file=.env scripts/serve_web.js            # http://127.0.0.1:8080
+```
+
+Dashboard: see [Presentation dashboard](#presentation-dashboard) below.
+
+## Test
+
+```bash
+venv/Scripts/python.exe -m pytest -q
+node --test tests/node/*.test.js
+```
+
+`tests/node/hero_contrast.test.js` needs Edge or Chrome (set `CHROME_PATH`) and
+is local only. CI (`.github/workflows/ci.yml`) runs pytest on Python 3.12 and the
+other Node tests on Node 24 for every push to `main` and every pull request.
+
+## Deployment
+
+The site is deployed on Vercel from the `web/` folder: static pages plus one
+serverless function, `web/api/send-sms.js` (configured in `web/vercel.json`).
+Set `AT_USERNAME` and `AT_API_KEY` in the Vercel project settings; SMS is
+sandbox only. Deployment is done by the project owner, not by CI.
 
 ## Presentation dashboard
 
